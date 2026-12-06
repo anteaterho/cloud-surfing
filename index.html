@@ -2913,7 +2913,29 @@ const qName = () => qv >= 1.5 ? 'high' : qv >= .5 ? 'medium' : 'low';
 let tierName = qName();
 const KK = new Float32Array([.45,.6,.8,.9, 2.2,4., .06,.45, .48,.5, 6000,820]); for(let i=0;i<12;i++) KK[i] = qn('k'+i, KK[i]);
 const JJ = new Float32Array([.25, .4, .04, 4, .5, .8, 1, .6]); for(let i=0;i<8;i++) JJ[i] = qn('j'+i, JJ[i]);
-let PProbe = null;
+let PProbe = null, probeReq = null;
+// PROBE: the cloud shader compiled with #define PROBE writes per-pixel counters instead of colour:
+// r = march iterations, g = texture fetches (CNT), b = dense (lit) samples, a = distance of the first dense sample (km, -1 none).
+// RT.probe() resolves on the next frame with statistics over a full (non-interleaved) march of the cloud buffer at the current view.
+RT.probe = () => new Promise((resolve, reject) => { probeReq = {resolve, reject}; });
+function runProbe(cloudU){
+  const r = probeReq; probeReq = null;
+  try {
+    if(!PProbe) PProbe = prog((LAYERS ? FS_CLOUD : FS_CLOUD0)(STEPS).replace('precision highp float;', '#define PROBE' + String.fromCharCode(10) + 'precision highp float;'));
+    if(!fProbe || fProbe.w !== CW || fProbe.h !== CH){ if(fProbe){ gl.deleteTexture(tProbe); gl.deleteFramebuffer(fProbe); } tProbe = hdrTex(CW, CH, gl.NEAREST); fProbe = fbo(tProbe); fProbe.w = CW; fProbe.h = CH; }
+    use(PProbe); cloudU(PProbe); gl.uniform4f(PProbe.u.uQI, 0, 0, 0, 0); draw(fProbe, CW, CH);
+    const n = CW*CH, a = new Float32Array(n*4); gl.bindFramebuffer(gl.FRAMEBUFFER, fProbe); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.FLOAT, a);
+    const st = k => { const v = new Float32Array(n); let s = 0; for(let i=0;i<n;i++){ v[i] = a[i*4+k]; s += v[i]; } v.sort(); return {mean: +(s/n).toFixed(1), p50: v[n>>1], p95: v[Math.floor(n*.95)], max: v[n-1]}; };
+    const budget = Math.min(qn('it', TR.it), STEPS);
+    let atBudget = 0, withDense = 0, tf = 0, fD = 0, fE = 0, nD = 0;
+    for(let i=0;i<n;i++){ const it = a[i*4], f = a[i*4+1], d = a[i*4+2];
+      if(it >= budget) atBudget++; if(d > 0){ withDense++; tf += a[i*4+3]; fD += f; nD += d; } else fE += f; }
+    r.resolve({cloud: `${CW}x${CH}`, qv: +qv.toFixed(2), budget, iterations: st(0), fetches: st(1), dense: st(2),
+      pxAtBudget: +(atBudget/n).toFixed(3), pxWithDense: +(withDense/n).toFixed(3), firstDenseKm: withDense ? +(tf/withDense).toFixed(2) : null,
+      fetchesPerPx: {withDense: withDense ? +(fD/withDense).toFixed(1) : null, clear: n > withDense ? +(fE/(n - withDense)).toFixed(1) : null},
+      fetchesPerDenseSample: nD ? +(fD/nD).toFixed(1) : null});
+  } catch(e){ r.reject(e); }
+}
 const PSkip0 = prog(LAYERS ? FS_SKIP0 : FS_SKIP00), PSkipD = prog(LAYERS ? FS_SKIPD : FS_SKIPD0), PCopy4b = null;
 const tSkip = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tSkip); gl.texStorage2D(gl.TEXTURE_2D, 8, gl.RGBA16F, 128, 128);
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -3396,8 +3418,11 @@ function step(now){
 
   // clouds
   if(S.cov !== skipCov) buildSkip(S.cov);
-  use(PCloud); common(PCloud); gl.uniform1f(PCloud.u.uSkOK, skipOK); gl.uniform2f(PCloud.u.uJit, 0, frame % 64); RT.pxA = 2*tan[1]/CH; gl.uniform1f(PCloud.u.uPxA, RT.pxA); gl.uniform1f(PCloud.u.uMB, qn('mb', .5)); gl.uniform1f(PCloud.u.uCL, qn('cl', 2.5)); gl.uniform4f(PCloud.u.uCut, qn('c0', 5000), qn('c1', 25000), qn('c2', .12), qn('c3', 6)); gl.uniform1f(PCloud.u.uSt, qn('st', TR.st)); gl.uniform1f(PCloud.u.uFB, qn('fb', TR.fb/3)); gl.uniform1f(PCloud.u.uMG2, qn('mg3', 6)); gl.uniform4f(PCloud.u.uSO, qn('so0', 5), qn('so1', 10), 0, qn('so', 1)); gl.uniform1f(PCloud.u.uSB, qn('sb', 2 - Math.min(qv, 1.5)/1.5)); gl.uniform1f(PCloud.u.uTK, qn('tk', 1)); gl.uniform1f(PCloud.u.uPxC, qn('pxc', 2*tan[1]/H)); gl.uniform1f(PCloud.u.uMD, qn('md', .12)); gl.uniform1f(PCloud.u.uLE, qn('le', 1.5)*(qn('leg', 1) ? smooth(.2, .45, L[1]) : 1)); gl.uniform1f(PCloud.u.uDG, qn('dg', 3)); gl.uniform1f(PCloud.u.uTN, qn('tn', 1)); gl.uniform1f(PCloud.u.uDGp, qn('dgp', 10)); gl.uniform1f(PCloud.u.uOB, qn('ob', 1)); gl.uniform1f(PCloud.u.uPO, qn('po', 4)); gl.uniform1f(PCloud.u.uBD, qn('bd', 1)); gl.uniform1f(PCloud.u.uFL, 1 + (qn('fl', .3) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uAD, qn('ad', .5)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uAK, 1 + (qn('ak', .75) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uCP, qn('cp', 1)); gl.uniform3f(PCloud.u.uMG, qn('mg0', 400), qn('mg1', 1500), qn('mg2', .01)); gl.uniform2f(PCloud.u.uOF2, qn('ofn', .35), qn('of', .7)); gl.uniform2f(PCloud.u.uCo, Math.min(qn('co0', 32), 48), qn('co1', .02)); gl.uniform4f(PCloud.u.uLF, qn('lf0', TR.lf[0]), qn('lf1', TR.lf[1]), qn('lf2', 1.), qn('lf3', 1.2)); gl.uniform3f(PCloud.u.uGr, qn('gr0', .3), qn('gr1', 1.4), qn('gr2', 1.8)); gl.uniform3f(PCloud.u.uTi, Math.min(qn('it', TR.it), STEPS), TR.nt, TR.lo);
-  const qs = QSUB[frame & 3]; gl.uniform4f(PCloud.u.uQI, qs[0], qs[1], CI ? 1 : 0, 0); gl.uniform2f(PCloud.u.uQS, CW, CH); draw(fCur, QW, QH);
+  // cloud-pass uniforms, shared with the PROBE program (RT.probe)
+  const cloudU = P => { common(P); gl.uniform1f(P.u.uSkOK, skipOK); gl.uniform2f(P.u.uJit, 0, frame % 64); RT.pxA = 2*tan[1]/CH; gl.uniform1f(P.u.uPxA, RT.pxA); gl.uniform1f(P.u.uMB, qn('mb', .5)); gl.uniform1f(P.u.uCL, qn('cl', 2.5)); gl.uniform4f(P.u.uCut, qn('c0', 5000), qn('c1', 25000), qn('c2', .12), qn('c3', 6)); gl.uniform1f(P.u.uSt, qn('st', TR.st)); gl.uniform1f(P.u.uFB, qn('fb', TR.fb/3)); gl.uniform1f(P.u.uMG2, qn('mg3', 6)); gl.uniform4f(P.u.uSO, qn('so0', 5), qn('so1', 10), 0, qn('so', 1)); gl.uniform1f(P.u.uSB, qn('sb', 2 - Math.min(qv, 1.5)/1.5)); gl.uniform1f(P.u.uTK, qn('tk', 1)); gl.uniform1f(P.u.uPxC, qn('pxc', 2*tan[1]/H)); gl.uniform1f(P.u.uMD, qn('md', .12)); gl.uniform1f(P.u.uLE, qn('le', 1.5)*(qn('leg', 1) ? smooth(.2, .45, L[1]) : 1)); gl.uniform1f(P.u.uDG, qn('dg', 3)); gl.uniform1f(P.u.uTN, qn('tn', 1)); gl.uniform1f(P.u.uDGp, qn('dgp', 10)); gl.uniform1f(P.u.uOB, qn('ob', 1)); gl.uniform1f(P.u.uPO, qn('po', 4)); gl.uniform1f(P.u.uBD, qn('bd', 1)); gl.uniform1f(P.u.uFL, 1 + (qn('fl', .3) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(P.u.uAD, qn('ad', .5)*smooth(.25, .75, L[1])); gl.uniform1f(P.u.uAK, 1 + (qn('ak', .75) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(P.u.uCP, qn('cp', 1)); gl.uniform3f(P.u.uMG, qn('mg0', 400), qn('mg1', 1500), qn('mg2', .01)); gl.uniform2f(P.u.uOF2, qn('ofn', .35), qn('of', .7)); gl.uniform2f(P.u.uCo, Math.min(qn('co0', 32), 48), qn('co1', .02)); gl.uniform4f(P.u.uLF, qn('lf0', TR.lf[0]), qn('lf1', TR.lf[1]), qn('lf2', 1.), qn('lf3', 1.2)); gl.uniform3f(P.u.uGr, qn('gr0', .3), qn('gr1', 1.4), qn('gr2', 1.8)); gl.uniform3f(P.u.uTi, Math.min(qn('it', TR.it), STEPS), TR.nt, TR.lo); gl.uniform2f(P.u.uQS, CW, CH); };
+  use(PCloud); cloudU(PCloud);
+  const qs = QSUB[frame & 3]; gl.uniform4f(PCloud.u.uQI, qs[0], qs[1], CI ? 1 : 0, 0); draw(fCur, QW, QH);
+  if(probeReq) runProbe(cloudU);
   // in-cloud estimate for the wind sound: 1 pixel of the cloud pass every 16 frames, only while the wind sound is on
   if(sndFence && gl.getSyncParameter(sndFence, gl.SYNC_STATUS) === gl.SIGNALED){
     gl.deleteSync(sndFence); sndFence = null; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sndPBO); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, sndB); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
