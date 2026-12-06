@@ -1645,7 +1645,8 @@ float erode(float d, vec2 xz, float h, float hf, float lod, float t){
   }
   float md = mix(dd, 1.-dd, sat(hf*9.));
   // thin / small clouds are eroded less: full-strength erosion breaks them into crumbs (popcorn)
-  md *= 1. - uAE*gAl;   // return sharp(sat(remap(d, md*uK[8]*mix(1., uFR.z, gFar)*fade*mix(mix(.55, 1., sat(d*2.5)), mix(uFE, 1., sat(d*3.)), (1. - gNear)*uDW.z*uDN.w)*mix(1., mix(uBM.x, uBM.y, smoothstep(.15, .85, gN2)), smoothstep(2500., 6000., t)), 1., 0., 1.)), hf);
+  md *= 1. - uAE*gAl;   // alto samples are eroded less (uAE)
+  return sharp(sat(remap(d, md*uK[8]*mix(1., uFR.z, gFar)*fade*mix(mix(.55, 1., sat(d*2.5)), mix(uFE, 1., sat(d*3.)), (1. - gNear)*uDW.z*uDN.w)*mix(1., mix(uBM.x, uBM.y, smoothstep(.15, .85, gN2)), smoothstep(2500., 6000., t)), 1., 0., 1.)), hf);
 }
 float densF(vec2 xz, float h, float lod, float t){
   float hf; float C = lowC(xz, h, hf); if(C <= .01) return 0.;
