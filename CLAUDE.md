@@ -52,6 +52,7 @@ Preferences live in `localStorage` under `clouds.*` (and `cloudAudio*`). A guard
 - **Lighting**: ≤ 6 sun taps (eroded density on the first two near), 4-octave multi-scatter approximation (`MSA`) with dual-HG phase, plus diffusion terms (`uJ[0]`, `uMD`) so shaded sides never go black; ambient = sky LUT × column visibility × crease probe + deck bounce. Uniform arrays `uK[12]` / `uJ[8]` come from `KK` / `JJ` (overridable via `?k0..k11`, `?j0..j7`).
 - **Outputs (MRT)**: `oCol = (scattered radiance, transmittance)`, `oDep` = transmittance-weighted depth in km (used for reprojection and by the audio readback). `#ifdef PROBE` swaps the output for iteration/fetch counters.
 - **`FS_TEMPORAL`**: edge-aware 3×3 filter of the current sample, reprojection by that depth, Catmull-Rom history clamped to mean ± 1.6σ.
+- **Interleaved march (`CI`, on by default, `?ci=0` off, always off in `?shot`)**: the march buffer `fCur` is a quarter of the cloud buffer (`QW×QH`); each frame marches one pixel of every 2×2 block (`QSUB[frame & 3]`, uniforms `uQI`/`uQS` in the cloud shaders and `FS_TEMPORAL`). The temporal pass runs at full `CW×CH`: fresh pixels blend as before, the other three keep their reprojected history clamped to the upsampled neighbourhood. ~3× faster cloud pass. Code that reads `fCur` (sound readback, `selfCheck`) must use `QW/QH`, not `CW/CH`.
 
 ## Composite and post (`FS_COMPOSITE` ~2439, `FS_FINAL` ~2749)
 

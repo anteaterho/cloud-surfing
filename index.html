@@ -1672,6 +1672,7 @@ void main(){ ivec2 p = 2*ivec2(gl_FragCoord.xy); vec4 a = texelFetch(uSrc, p, 0)
 const FS_CLOUD = (STEPS) => HEAD + ATMO + CLOUD_COMMON + `
 #define MSA ${qn("msa", .45).toFixed(3)}
 in vec2 vUv; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oDep;
+uniform vec4 uQI; uniform vec2 uQS;   // interleave: x,y = sub-pixel of the 2x2 block marched this frame, z = on; uQS = full cloud-buffer size
 uniform float uSkOK;   // 0 = skip pyramid failed validation (empty-space skipping off)
 uniform vec2 uJit; uniform float uPxA, uMB, uCL, uSt, uFB; uniform vec2 uOF2;  // floor of the crease occlusion, near / far (blend wF): the blurred field around a cloud is dense nearly everywhere -> it darkened
                     // whole shadowed sides (only sky ambient is occluded, the warm deck bounce is not -> brown); far it darkened whole clouds
@@ -1717,7 +1718,9 @@ float densAt(float C, vec2 xz, float h, float hf, bool high, float lod, float ts
   return d > 0. ? erode(d, xz, h, hf, lod, ts) : 0.;
 }
 void main(){
-  vec3 rd = normalize(uFwd + (vUv.x*2.-1.)*uTan.x*uRight + (vUv.y*2.-1.)*uTan.y*uUp);
+  // interleaved mode (uQI.z): this buffer is a quarter of the cloud buffer; texel k marches full-buffer pixel 2k + uQI.xy
+  vec2 fc = uQI.z > .5 ? floor(gl_FragCoord.xy)*2. + uQI.xy + .5 : gl_FragCoord.xy, uv = uQI.z > .5 ? fc/uQS : vUv;
+  vec3 rd = normalize(uFwd + (uv.x*2.-1.)*uTan.x*uRight + (uv.y*2.-1.)*uTan.y*uUp);
   float a = RGM + uAlt, mu = rd.y, sxz = length(rd.xz);
   float FAR = 380000.;
   float g1,g2; float tEnd = FAR; bool gnd = false;
@@ -1747,8 +1750,8 @@ void main(){
     // with the sun high, the light reaching a shaded bulge comes as much from the white sunlit cloud around it as from the blue sky
     ambTop = mix(ambTop, vec3(dot(ambTop, vec3(.2126,.7152,.0722))), uAD);
     // animated IGN: the spatial pattern changes every frame (a constant offset would keep one fixed pattern that the temporal filter cannot remove)
-    float jit = ign(gl_FragCoord.xy + 5.588238*uJit.y);
-    float jl = ign(gl_FragCoord.yx + vec2(31.,77.) + 5.588238*mod(uJit.y + 29., 64.));
+    float jit = ign(fc + 5.588238*uJit.y);
+    float jl = ign(fc.yx + vec2(31.,77.) + 5.588238*mod(uJit.y + 29., 64.));
     vec2 seg = sA; int si = 0;
     float t = seg.x;
     vec3 od = vec3(0.); float tPrevA = 0.;
@@ -2162,6 +2165,7 @@ void main(){ ivec2 p = 2*ivec2(gl_FragCoord.xy); o = vec4(max(max(texelFetch(uSr
 const FS_CLOUD0 = (STEPS) => HEAD + ATMO + CLOUD_COMMON0 + `
 #define MSA ${qn("msa", .45).toFixed(3)}
 in vec2 vUv; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oDep;
+uniform vec4 uQI; uniform vec2 uQS;   // interleave: x,y = sub-pixel of the 2x2 block marched this frame, z = on; uQS = full cloud-buffer size
 uniform float uSkOK;   // 0 = skip pyramid failed validation (empty-space skipping off)
 uniform vec2 uJit; uniform float uPxA, uMB, uCL, uSt, uFB; uniform vec2 uOF2;  // floor of the crease occlusion, near / far (blend wF): the blurred field around a cloud is dense nearly everywhere -> it darkened
                     // whole shadowed sides (only sky ambient is occluded, the warm deck bounce is not -> brown); far it darkened whole clouds
@@ -2206,7 +2210,9 @@ float densAt(float C, vec2 xz, float h, float hf, bool high, float lod, float ts
   return d > 0. ? erode(d, xz, h, hf, lod, ts) : 0.;
 }
 void main(){
-  vec3 rd = normalize(uFwd + (vUv.x*2.-1.)*uTan.x*uRight + (vUv.y*2.-1.)*uTan.y*uUp);
+  // interleaved mode (uQI.z): this buffer is a quarter of the cloud buffer; texel k marches full-buffer pixel 2k + uQI.xy
+  vec2 fc = uQI.z > .5 ? floor(gl_FragCoord.xy)*2. + uQI.xy + .5 : gl_FragCoord.xy, uv = uQI.z > .5 ? fc/uQS : vUv;
+  vec3 rd = normalize(uFwd + (uv.x*2.-1.)*uTan.x*uRight + (uv.y*2.-1.)*uTan.y*uUp);
   float a = RGM + uAlt, mu = rd.y, sxz = length(rd.xz);
   float FAR = 380000.;
   float g1,g2; float tEnd = FAR; bool gnd = false;
@@ -2236,8 +2242,8 @@ void main(){
     // with the sun high, the light reaching a shaded bulge comes as much from the white sunlit cloud around it as from the blue sky
     ambTop = mix(ambTop, vec3(dot(ambTop, vec3(.2126,.7152,.0722))), uAD);
     // animated IGN: the spatial pattern changes every frame (a constant offset would keep one fixed pattern that the temporal filter cannot remove)
-    float jit = ign(gl_FragCoord.xy + 5.588238*uJit.y);
-    float jl = ign(gl_FragCoord.yx + vec2(31.,77.) + 5.588238*mod(uJit.y + 29., 64.));
+    float jit = ign(fc + 5.588238*uJit.y);
+    float jl = ign(fc.yx + vec2(31.,77.) + 5.588238*mod(uJit.y + 29., 64.));
     vec2 seg = sA; int si = 0;
     float t = seg.x;
     vec3 od = vec3(0.); float tPrevA = 0.;
@@ -2408,20 +2414,23 @@ const FS_TEMPORAL = HEAD + CRF + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uCur, uDep, uHist; uniform vec2 uPx;
 uniform vec3 uRight, uUp, uFwd, uPRight, uPUp, uPFwd, uDelta; uniform vec2 uTan; uniform float uReset, uBlend;
+uniform vec2 uPxC, uQS; uniform vec4 uQI;   // uPxC = texel of uCur/uDep; interleave: uCur is quarter size (uQS), only pixels at uQI.xy of each 2x2 block are fresh
 void main(){
-  vec4 c = texture(uCur, vUv);
+  vec2 cuv = vUv; bool fresh = true;
+  if(uQI.z > .5){ vec2 p = floor(gl_FragCoord.xy); cuv = (p - uQI.xy + 1.)/(2.*uQS); fresh = all(equal(mod(p, 2.), uQI.xy)); }
+  vec4 c = texture(uCur, cuv);
   vec4 mn = c, mx = c, m1 = c, m2 = c*c;
   // edge-aware 3x3 filter of the current (dithered) sample: weights fall off with transmittance and relative radiance
   // differences, so cloud silhouettes stay sharp while the per-pixel march jitter is averaged out
   float lc = dot(c.rgb, vec3(.3,.5,.2)); vec4 fs = c; float fw = 1.;
-  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ if(x==0&&y==0) continue; vec4 s = texture(uCur, vUv + vec2(x,y)*uPx); mn = min(mn,s); mx = max(mx,s); m1 += s; m2 += s*s;
+  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ if(x==0&&y==0) continue; vec4 s = texture(uCur, cuv + vec2(x,y)*uPxC); mn = min(mn,s); mx = max(mx,s); m1 += s; m2 += s*s;
     float ls = dot(s.rgb, vec3(.3,.5,.2));
     float w = exp(-abs(s.a - c.a)*10. - abs(ls - lc)/(max(ls, lc)*.35 + 1e-4))*((x==0||y==0) ? 1. : .6);
     fs += s*w; fw += w; }
   m1 /= 9.; m2 /= 9.; vec4 sd = sqrt(max(m2 - m1*m1, 0.));
   fs /= fw;
   vec4 lo = max(mn, m1 - sd*1.6) , hi = min(mx, m1 + sd*1.6);
-  float d = texture(uDep, vUv).r*1e3;
+  float d = texture(uDep, cuv).r*1e3;
   vec3 rd = normalize(uFwd + (vUv.x*2.-1.)*uTan.x*uRight + (vUv.y*2.-1.)*uTan.y*uUp);
   vec3 P = rd*d + uDelta;
   float z = dot(P, uPFwd);
@@ -2433,6 +2442,8 @@ void main(){
   // where there is no history (new screen area, reset) show the edge-aware filtered sample, never the raw dithered one
   c = mix(c, fs, mix(.9, mix(.5, .8, uBlend), valid));
   float k = mix(1., uBlend, valid);
+  // not marched this frame: keep the reprojected history (clamped to the neighbourhood above), or the upsampled filtered sample where there is none
+  if(!fresh) k = 1. - valid;
   o = mix(h, c, k);
 }`;
 
@@ -2952,6 +2963,7 @@ const PSky = prog(FS_SKY), PCloud = prog((LAYERS ? FS_CLOUD : FS_CLOUD0)(STEPS))
 // ---------------------------------------------------------------- targets
 let PComp = GSEL > 0 ? PCompI : PCompC;
 RT.gimg.then(() => { if(RT.gfallback){ GSEL = 0; PComp = PCompC; } });   // both ground variants compiled, switched live
+let QW = 0, QH = 0; const CI = qn('ci', 1) > 0 && !Q.has('shot'), QSUB = [[0,0],[1,1],[1,0],[0,1]];   // ?ci=0: march every cloud pixel every frame
 let W = 0, H = 0, CW = 0, CH = 0, scale = qn('scale', TR.scale);
 let fProbe = null, tProbe = null;
 let tCur, tDep, fCur, tHist = [], fHist = [], hi = 0, tHdr, fHdr, bloom = [], reset = 1;
@@ -2969,7 +2981,8 @@ function resize(force){
   if(!force && w === W && h === H && cw === CW && ch === CH) return;
   const oldH = tHist[hi], keepH = !force && oldH && !reset; if(keepH) tHist[hi] = null;
   del(); nRes++; W = w; H = h; CW = cw; CH = ch; canvas.width = W; canvas.height = H;
-  tCur = hdrTex(CW, CH); tDep = hdrTex(CW, CH, gl.NEAREST); fCur = fbo(tCur, tDep);
+  QW = CI ? (CW + 1) >> 1 : CW; QH = CI ? (CH + 1) >> 1 : CH;   // interleaved: the march buffer holds one pixel of every 2x2 block
+  tCur = hdrTex(QW, QH); tDep = hdrTex(QW, QH, gl.NEAREST); fCur = fbo(tCur, tDep);
   tHist = [hdrTex(CW, CH), hdrTex(CW, CH)]; fHist = tHist.map(t=>fbo(t));
   tHdr = hdrTex(W, H); fHdr = fbo(tHdr);
   bloom = []; let bw = W, bh = H;
@@ -3222,10 +3235,10 @@ const gPlain = () => { const st = RT.gstate || ''; const nm = ['Classic','Natura
   if(GSEL === 0) return RT.gfallback ? 'Image ground failed, using Classic' : 'Classic ground';
   return /ok/.test(st) && !/FAIL/.test(st) ? `${nm} — loaded (1024×512, mipmaps ${RT.gmip ? 'yes' : 'no'})` : st ? `${nm} — FAILED, using Classic` : `${nm} — loading…`; };
 setInterval(() => { if(document.hidden) return; const g = el('gstat'); if(g) g.textContent = gPlain(); }, 500);
-function selfCheck(){ try{ const n = CW*CH, b = new Float32Array(n*4), d = new Float32Array(n*4);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fCur); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.FLOAT, b);
-  gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, CW, CH, gl.RGBA, gl.FLOAT, d); gl.readBuffer(gl.COLOR_ATTACHMENT0);
-  let cov = 0, cnt = 0; const ds = []; for(let y=0;y<CH>>1;y++) for(let x=0;x<CW;x++){ const i = (y*CW+x)*4; cnt++; if(b[i+3] < .5){ cov++; ds.push(d[i]); } }
+function selfCheck(){ try{ const n = QW*QH, b = new Float32Array(n*4), d = new Float32Array(n*4);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fCur); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, QW, QH, gl.RGBA, gl.FLOAT, b);
+  gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, QW, QH, gl.RGBA, gl.FLOAT, d); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+  let cov = 0, cnt = 0; const ds = []; for(let y=0;y<QH>>1;y++) for(let x=0;x<QW;x++){ const i = (y*QW+x)*4; cnt++; if(b[i+3] < .5){ cov++; ds.push(d[i]); } }
   ds.sort((p, q) => p - q); selfInfo = `cloud in lower half ${(100*cov/cnt).toFixed(0)} %, median distance ${ds.length ? ds[ds.length>>1].toFixed(1) : '-'} km`;
   } catch(e){} }
 // diagnostics overlay: D or ?diag=1
@@ -3317,7 +3330,7 @@ function step(now){
     // warm-up frame: clock and camera frozen (dt 0), controller off
     warmN++; el('lbar').style.width = (10 + 90*warmN/WARM).toFixed(0) + '%';
     if(warmN > 1 && warmN > WARM - 16) wms.push(now - tPrev);   // raw frame interval (the dt below is clamped to 100 ms)
-    if(warmN === WARM){ qPick(now); setTimeout(() => { el('load').classList.add('done'); document.body.classList.remove('loading'); }, 30); fpsAcc = 0; fpsN = 0; lastInput = performance.now(); selfCheck(); }
+    if(warmN === WARM){ setTimeout(() => { el('load').classList.add('done'); document.body.classList.remove('loading'); }, 30); fpsAcc = 0; fpsN = 0; lastInput = performance.now(); selfCheck(); qPick(now); }   // selfCheck first: qPick may resize (fresh, empty buffers)
   }
   if(fpsCap && !SHOT && now - tPrev < 1000/fpsCap - 5){ requestAnimationFrame(step); return; }
   let dt = Math.min(.1, (now - tPrev)/1000); tPrev = now; if(SHOT) dt = 0.016; if(!SHOT && warmN < WARM) dt = 0; const warming = !SHOT && warmN < WARM;
@@ -3383,20 +3396,21 @@ function step(now){
 
   // clouds
   if(S.cov !== skipCov) buildSkip(S.cov);
-  use(PCloud); common(PCloud); gl.uniform1f(PCloud.u.uSkOK, skipOK); gl.uniform2f(PCloud.u.uJit, 0, frame % 64); RT.pxA = 2*tan[1]/CH; gl.uniform1f(PCloud.u.uPxA, RT.pxA); gl.uniform1f(PCloud.u.uMB, qn('mb', .5)); gl.uniform1f(PCloud.u.uCL, qn('cl', 2.5)); gl.uniform4f(PCloud.u.uCut, qn('c0', 5000), qn('c1', 25000), qn('c2', .12), qn('c3', 6)); gl.uniform1f(PCloud.u.uSt, qn('st', TR.st)); gl.uniform1f(PCloud.u.uFB, qn('fb', TR.fb/3)); gl.uniform1f(PCloud.u.uMG2, qn('mg3', 6)); gl.uniform4f(PCloud.u.uSO, qn('so0', 5), qn('so1', 10), 0, qn('so', 1)); gl.uniform1f(PCloud.u.uSB, qn('sb', 2 - Math.min(qv, 1.5)/1.5)); gl.uniform1f(PCloud.u.uTK, qn('tk', 1)); gl.uniform1f(PCloud.u.uPxC, qn('pxc', 2*tan[1]/H)); gl.uniform1f(PCloud.u.uMD, qn('md', .12)); gl.uniform1f(PCloud.u.uLE, qn('le', 1.5)*(qn('leg', 1) ? smooth(.2, .45, L[1]) : 1)); gl.uniform1f(PCloud.u.uDG, qn('dg', 3)); gl.uniform1f(PCloud.u.uTN, qn('tn', 1)); gl.uniform1f(PCloud.u.uDGp, qn('dgp', 10)); gl.uniform1f(PCloud.u.uOB, qn('ob', 1)); gl.uniform1f(PCloud.u.uPO, qn('po', 4)); gl.uniform1f(PCloud.u.uBD, qn('bd', 1)); gl.uniform1f(PCloud.u.uFL, 1 + (qn('fl', .3) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uAD, qn('ad', .5)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uAK, 1 + (qn('ak', .75) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uCP, qn('cp', 1)); gl.uniform3f(PCloud.u.uMG, qn('mg0', 400), qn('mg1', 1500), qn('mg2', .01)); gl.uniform2f(PCloud.u.uOF2, qn('ofn', .35), qn('of', .7)); gl.uniform2f(PCloud.u.uCo, Math.min(qn('co0', 32), 48), qn('co1', .02)); gl.uniform4f(PCloud.u.uLF, qn('lf0', TR.lf[0]), qn('lf1', TR.lf[1]), qn('lf2', 1.), qn('lf3', 1.2)); gl.uniform3f(PCloud.u.uGr, qn('gr0', .3), qn('gr1', 1.4), qn('gr2', 1.8)); gl.uniform3f(PCloud.u.uTi, Math.min(qn('it', TR.it), STEPS), TR.nt, TR.lo);  draw(fCur, CW, CH);
+  use(PCloud); common(PCloud); gl.uniform1f(PCloud.u.uSkOK, skipOK); gl.uniform2f(PCloud.u.uJit, 0, frame % 64); RT.pxA = 2*tan[1]/CH; gl.uniform1f(PCloud.u.uPxA, RT.pxA); gl.uniform1f(PCloud.u.uMB, qn('mb', .5)); gl.uniform1f(PCloud.u.uCL, qn('cl', 2.5)); gl.uniform4f(PCloud.u.uCut, qn('c0', 5000), qn('c1', 25000), qn('c2', .12), qn('c3', 6)); gl.uniform1f(PCloud.u.uSt, qn('st', TR.st)); gl.uniform1f(PCloud.u.uFB, qn('fb', TR.fb/3)); gl.uniform1f(PCloud.u.uMG2, qn('mg3', 6)); gl.uniform4f(PCloud.u.uSO, qn('so0', 5), qn('so1', 10), 0, qn('so', 1)); gl.uniform1f(PCloud.u.uSB, qn('sb', 2 - Math.min(qv, 1.5)/1.5)); gl.uniform1f(PCloud.u.uTK, qn('tk', 1)); gl.uniform1f(PCloud.u.uPxC, qn('pxc', 2*tan[1]/H)); gl.uniform1f(PCloud.u.uMD, qn('md', .12)); gl.uniform1f(PCloud.u.uLE, qn('le', 1.5)*(qn('leg', 1) ? smooth(.2, .45, L[1]) : 1)); gl.uniform1f(PCloud.u.uDG, qn('dg', 3)); gl.uniform1f(PCloud.u.uTN, qn('tn', 1)); gl.uniform1f(PCloud.u.uDGp, qn('dgp', 10)); gl.uniform1f(PCloud.u.uOB, qn('ob', 1)); gl.uniform1f(PCloud.u.uPO, qn('po', 4)); gl.uniform1f(PCloud.u.uBD, qn('bd', 1)); gl.uniform1f(PCloud.u.uFL, 1 + (qn('fl', .3) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uAD, qn('ad', .5)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uAK, 1 + (qn('ak', .75) - 1)*smooth(.25, .75, L[1])); gl.uniform1f(PCloud.u.uCP, qn('cp', 1)); gl.uniform3f(PCloud.u.uMG, qn('mg0', 400), qn('mg1', 1500), qn('mg2', .01)); gl.uniform2f(PCloud.u.uOF2, qn('ofn', .35), qn('of', .7)); gl.uniform2f(PCloud.u.uCo, Math.min(qn('co0', 32), 48), qn('co1', .02)); gl.uniform4f(PCloud.u.uLF, qn('lf0', TR.lf[0]), qn('lf1', TR.lf[1]), qn('lf2', 1.), qn('lf3', 1.2)); gl.uniform3f(PCloud.u.uGr, qn('gr0', .3), qn('gr1', 1.4), qn('gr2', 1.8)); gl.uniform3f(PCloud.u.uTi, Math.min(qn('it', TR.it), STEPS), TR.nt, TR.lo);
+  const qs = QSUB[frame & 3]; gl.uniform4f(PCloud.u.uQI, qs[0], qs[1], CI ? 1 : 0, 0); gl.uniform2f(PCloud.u.uQS, CW, CH); draw(fCur, QW, QH);
   // in-cloud estimate for the wind sound: 1 pixel of the cloud pass every 16 frames, only while the wind sound is on
   if(sndFence && gl.getSyncParameter(sndFence, gl.SYNC_STATUS) === gl.SIGNALED){
     gl.deleteSync(sndFence); sndFence = null; gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sndPBO); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, sndB); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const s = Math.min(1, Math.max(0, (.35 - sndB[4])/.3)); inCloud = (1 - Math.min(1, Math.max(0, sndB[3])))*s*s*(3 - 2*s); }
   if(SA && !SHOT && !sndFence && frame % 16 === 0 && SA.state().mode !== 'off' && SA.state().running){
     if(!sndPBO){ sndPBO = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sndPBO); gl.bufferData(gl.PIXEL_PACK_BUFFER, 32, gl.STREAM_READ); }
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sndPBO); gl.bindFramebuffer(gl.FRAMEBUFFER, fCur); const cx = CW >> 1, cy = CH >> 1;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, sndPBO); gl.bindFramebuffer(gl.FRAMEBUFFER, fCur); const cx = QW >> 1, cy = QH >> 1;
     gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(cx, cy, 1, 1, gl.RGBA, gl.FLOAT, 0);
     gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(cx, cy, 1, 1, gl.RGBA, gl.FLOAT, 16); gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); sndFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); }
   // temporal
   use(PTemp); bind(PTemp,'uCur',tCur); bind(PTemp,'uDep',tDep); bind(PTemp,'uHist',tHist[hi]);
-  gl.uniform2f(PTemp.u.uPx, 1/CW, 1/CH); gl.uniform2fv(PTemp.u.uTan, tan);
+  gl.uniform2f(PTemp.u.uPx, 1/CW, 1/CH); gl.uniform2f(PTemp.u.uPxC, 1/QW, 1/QH); gl.uniform2f(PTemp.u.uQS, QW, QH); { const qs = QSUB[frame & 3]; gl.uniform4f(PTemp.u.uQI, qs[0], qs[1], CI ? 1 : 0, 0); } gl.uniform2fv(PTemp.u.uTan, tan);
   gl.uniform3fv(PTemp.u.uRight, B.r); gl.uniform3fv(PTemp.u.uUp, B.u); gl.uniform3fv(PTemp.u.uFwd, B.f);
   gl.uniform3fv(PTemp.u.uPRight, prev.B.r); gl.uniform3fv(PTemp.u.uPUp, prev.B.u); gl.uniform3fv(PTemp.u.uPFwd, prev.B.f);
   gl.uniform3f(PTemp.u.uDelta, S.x - prev.x, S.alt - prev.alt, S.z - prev.z); if(reset) accN = 0; accN++; gl.uniform1f(PTemp.u.uBlend, Math.max(.06, 1/accN)); gl.uniform1f(PTemp.u.uReset, reset);
