@@ -64,7 +64,8 @@ Preferences live in `localStorage` under `clouds.*` (and `cloudAudio*`). A guard
 
 - `trAt(qv)` interpolates `it` (64/96/128 iterations), `st`, `fb`, `e`, `lf`, `nt` between the mobile/laptop/desktop rows; `qv` 2..2.5 only raises the cloud-buffer budget `budAt(qv)` (0.15 / 0.35 / 0.6 MP, up to 1.0).
 - `resize()`: canvas capped at 2.1 MP (`?maxmp`); cloud buffer scale = √(budget / canvas pixels) in 5 % steps, so cloud cost is independent of window size (`?scale` fixes it).
-- **Default mode is High (fixed); Auto is opt-in.** Auto targets 30–40 fps: at most one change per 4 s; down −0.12 (−0.3 below 20 fps) after 2 slow windows (> 34 ms), up +0.08 after 3 fast windows (< 22 ms); a failed level is not retried for 60 s; desktop floor `qFloor` = 0.5 unless still < 20 fps there. Disabled during the 48-frame warm-up and in `?shot` / `?scale`.
+- **Start-up pick (`qPick`)**: the last 16 warm-up frames run at High and their median interval measures the GPU. ≤ 28 ms (`?qtgt=`) → stays High (fixed); slower → switches to Auto at the level whose cloud-pixel count fits the target (cost ≈ proportional to cloud pixels). Skipped with `?q`, `?qv`, `?scale`, `?shot`, `?autopick=0`, an fps cap, or once the user picks a level (`qUser`). Result in `RT.qpick`.
+- Auto targets 30–40 fps: at most one change per 4 s; down −0.12 (−0.3 below 20 fps) after 2 slow windows (> 34 ms), up +0.08 after 3 fast windows (< 22 ms); a failed level is not retried for 60 s; desktop floor `qFloor` = 0.5 unless still < 20 fps there. Disabled during the 48-frame warm-up and in `?shot` / `?scale`.
 
 ## Audio engine details (`CloudAudio`)
 

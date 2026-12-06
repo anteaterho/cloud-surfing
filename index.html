@@ -3292,7 +3292,23 @@ let fpsS = 60, accN = 0, prev = null, frame = 0, tPrev = performance.now(), time
 const AUTO = qn('auto', 1) > 0, FIXED = Q.has('scale'), SHOT = Q.has('shot');
 const M = 360000; const ZOOM = Math.max(.2, qn('zoom', 1));
 function setQ(v){ qv = v; TR = trAt(Math.min(qv, 2)); budget = budAt(qv); tierName = qName(); resize(); }
-function setTier(n){ qMode = n === 'auto' ? 'auto' : ({desktop:'high', laptop:'medium', mobile:'low'}[n] || n); if(qMode !== 'auto') setQ(QL[qMode]); ceilQ = 9; slowN = 0; reset = 1; syncQ(); }
+function setTier(n){ qUser = true; qMode = n === 'auto' ? 'auto' : ({desktop:'high', laptop:'medium', mobile:'low'}[n] || n); if(qMode !== 'auto') setQ(QL[qMode]); ceilQ = 9; slowN = 0; reset = 1; syncQ(); }
+// start-up quality pick: the last warm-up frames are rendered at the default High level, so their frame time measures this GPU.
+// Fast enough -> stay High (fixed, as before). Too slow -> switch to Auto at the level whose cloud-buffer pixel count fits the
+// target (cloud cost is ~proportional to cloud pixels: measured 166 / 90 / 41 ms at qv 2 / 1 / 0 on one GPU); the Auto controller
+// refines from there. Off when the URL fixes quality (?q ?qv ?scale ?shot), with ?autopick=0, or once the user picked a level.
+let qUser = false; const QPICK = qn('autopick', 1) > 0 && !Q.has('q') && !Q.has('qv') && !Q.has('scale') && !Q.has('shot'), wms = [];
+function qPick(now){
+  if(!QPICK || qUser || qMode !== 'high' || fpsCap || wms.length < 4) return;   // with an fps cap the intervals measure the cap, not the GPU
+  const a = wms.slice().sort((x, y) => x - y), med = a[a.length >> 1];
+  const tgt = qn('qtgt', 28);
+  RT.qpick = {ms: +med.toFixed(1), target: tgt, qv: qv};
+  if(med <= tgt) return;
+  const px = v => Math.min(budAt(v)*1e6, W*H), p2 = px(qv);
+  let v = qv; while(v > qFloor + 1e-6 && med*px(v)/p2 > tgt) v = Math.max(qFloor, v - .05);
+  qMode = 'auto'; setQ(+v.toFixed(2)); qLast = now; ceilQ = 9; slowN = 0; syncQ();
+  RT.qpick.qv = qv;
+}
 let loopOn = true;
 function step(now){
   if(!SHOT && document.hidden){ loopOn = false; return; }   // zero GPU work while hidden
@@ -3300,7 +3316,8 @@ function step(now){
     if(!gReady){ tPrev = now; requestAnimationFrame(step); return; }
     // warm-up frame: clock and camera frozen (dt 0), controller off
     warmN++; el('lbar').style.width = (10 + 90*warmN/WARM).toFixed(0) + '%';
-    if(warmN === WARM){ setTimeout(() => { el('load').classList.add('done'); document.body.classList.remove('loading'); }, 30); fpsAcc = 0; fpsN = 0; lastInput = performance.now(); selfCheck(); }
+    if(warmN > 1 && warmN > WARM - 16) wms.push(now - tPrev);   // raw frame interval (the dt below is clamped to 100 ms)
+    if(warmN === WARM){ qPick(now); setTimeout(() => { el('load').classList.add('done'); document.body.classList.remove('loading'); }, 30); fpsAcc = 0; fpsN = 0; lastInput = performance.now(); selfCheck(); }
   }
   if(fpsCap && !SHOT && now - tPrev < 1000/fpsCap - 5){ requestAnimationFrame(step); return; }
   let dt = Math.min(.1, (now - tPrev)/1000); tPrev = now; if(SHOT) dt = 0.016; if(!SHOT && warmN < WARM) dt = 0; const warming = !SHOT && warmN < WARM;
